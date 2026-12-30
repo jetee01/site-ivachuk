@@ -1,0 +1,45 @@
+"use client";
+import {useState,useEffect} from "react";
+import {Bot,RefreshCw,Power,Copy,ExternalLink,Radio,RotateCcw} from "lucide-react";
+import {api} from "./common";
+const sample={user:"JeTe",channel:"ivachuk",target:"amigo",args:"@amigo",count:1,game:"Escape from Tarkov",title:"Live de hoje",viewers:14,uptime:"2h 5min",command:"!comando"};
+const roles={all:"Todos",sub:"Inscritos e moderação",vip:"VIPs e moderação",mod:"Moderação e streamer",owner:"Somente o streamer"};
+export function Rules({editor}){
+ const [reply,set]=useState(editor.chat?.reply||"");
+ return <fieldset className="chatRule"><legend><Bot/> Resposta no chat</legend>
+ <label>Mensagem automática<textarea name="reply" rows="3" maxLength="400" placeholder="Deixe em branco para manter só no catálogo." value={reply} onChange={e=>set(e.target.value)}/></label>
+ <div className="tokens">{Object.keys(sample).map(k=><button type="button" key={k} onClick={()=>set((reply+(reply&&!reply.endsWith(" ")?" ":"")+"$("+k+")").slice(0,400))}>$({k})</button>)}</div>
+ {reply.trim()&&<div className="demoReply"><small>PRÉVIA • DADOS DE EXEMPLO</small><p>{reply.replace(/\$\((\w+)\)/g,(m,k)=>k==="count"?(editor.count||0)+1:k==="command"?editor.name||sample.command:Object.hasOwn(sample,k)?sample[k]:m)}</p></div>}
+ <div className="pair"><label>Quem pode usar<select name="access" defaultValue={editor.chat?.access||"all"}>{Object.entries(roles).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ <label>Intervalo em segundos<input type="number" name="delay" min="0" max="3600" step="1" defaultValue={editor.chat?.delay??10}/></label></div>
+ <small>O intervalo vale para o chat inteiro. Cada uso aceito de $(count) soma 1. Para evitar respostas duplas, desative o mesmo comando em outros bots.</small></fieldset>
+}
+export function BotPanel({rows,user,send,msg,edit}){
+ const [cfg,set]=useState(null),[busy,wait]=useState(false);
+ const owner=user.role==="Streamer";
+ async function load(){try{set(await api("/api/bot"))}catch{set(false)}}
+ useEffect(()=>{load();const id=setInterval(load,15000);return()=>clearInterval(id)},[]);
+ async function act(action,data={}){
+  wait(true);try{await api("/api/bot","POST",{action,...data});await load();msg("Configuração atualizada.")}catch(e){msg(e.message,true)}finally{wait(false)}
+ }
+ const rules=rows.filter(x=>x.chat);
+ if(!cfg)return <section className="box">{cfg===false?"Confira a migração 0004.sql e o Worker 3.1.":"Carregando o bot…"} <button onClick={load}>Atualizar</button></section>;
+ return <div className="robot"><section className="box">
+ <div className="line"><h2><Bot/> {cfg.login?"@"+cfg.login:"Bot da Twitch"}</h2><span className={"badge "+(cfg.enabled?"live":"")}>{cfg.enabled?"Ativo":"Pausado"}</span><button className="ghost" aria-label="Atualizar conexão" onClick={load}><RefreshCw/></button></div>
+ <p>{cfg.status} · {rules.filter(c=>c.state).length} respostas ativas no catálogo</p>
+ {cfg.report&&<p>Último evento · {cfg.report}</p>}
+ {owner&&<div className="botButtons">
+ <button className="primary" disabled={busy||!cfg.connected} onClick={()=>act(cfg.enabled?"pause":"enable")}><Power/>{cfg.enabled?"Pausar bot":"Ativar bot"}</button>
+ {cfg.connected&&<button className="ghost" disabled={busy} onClick={()=>confirm("Pausar e remover a assinatura de chat?")&&act("disconnect")}>Desconectar</button>}</div>}
+ </section>
+ {owner&&<section className="box"><h2>Conexão com a Twitch</h2>
+ <div className="step"><b>1</b><div><strong>Autorize o canal</strong><p>Entre com a conta Ivachuk e permita o uso do bot. Depois volte a esta aba.</p><a className="ghost" href="/auth/login?channelbot=1">{cfg.channel?"Autorizar novamente":"Autorizar Ivachuk"} <ExternalLink/></a></div></div>
+ <div className="step"><b>2</b><div><strong>Escolha a conta que responde</strong><p>Use o login de uma conta Twitch separada que você controla.</p><form onSubmit={e=>{e.preventDefault();act("account",{login:e.currentTarget.login.value.trim().replace(/^@/,"")})}}><input aria-label="Login do bot" required name="login" placeholder="Login do bot" defaultValue={cfg.login||""}/><button className="ghost" disabled={busy||!cfg.channel||!!cfg.connected}>Salvar conta</button></form></div></div>
+ <div className="step"><b>3</b><div><strong>{cfg.granted?"Conta autorizada":"Autorize a conta do bot"}</strong><p>Cole o link em uma janela anônima e entre como {cfg.login||"a conta escolhida"}. Depois volte e atualize a conexão.</p><button className="ghost" disabled={!cfg.login} onClick={async()=>{const url=location.origin+"/auth/login?sender=1";try{await navigator.clipboard.writeText(url);msg("Link copiado.")}catch{prompt("Copie o link:",url)}}}><Copy/>Copiar link de autorização</button></div></div>
+ <div className="step"><b>4</b><div><strong>Conecte o chat</strong><p>Aguarde a confirmação da Twitch e clique em Ativar bot no topo. Se a autorização for revogada, desconecte e repita os passos.</p><button disabled={busy||!cfg.granted||!!cfg.connected} className="ghost" onClick={()=>act("connect")}><Radio/>Conectar</button></div></div></section>}
+ <section className="box"><h2>Respostas e contadores</h2><p>Para adicionar uma resposta, abra Comandos e edite a mensagem automática. Os contadores pertencem a cada comando.</p>
+ {rules.map(c=><div key={c.id} className="ruleRow"><div><b>{c.name}</b> · {c.state?"Ativo":"Inativo"} · {roles[c.chat.access]} · {c.chat.delay}s<p>{c.chat.reply}</p></div>
+ {c.chat.reply.includes("$(count)")&&<button className="ghost" onClick={()=>{const v=prompt("Novo valor do contador de "+c.name,String(c.count));if(v?.trim()&&/^\d{1,9}$/.test(v.trim()))send("bot",{action:"reset",uid:c.uid,value:Number(v)},"Contador atualizado.")}}><RotateCcw/>{c.count}</button>}
+ <button className="ghost" onClick={()=>edit({...c,method:"PATCH"})}>Editar</button></div>)}</section>
+ </div>
+}
