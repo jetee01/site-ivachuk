@@ -1,0 +1,8 @@
+{
+ "name":"ivachuk-comandos",
+ "main":"worker.js",
+ "triggers":{"crons":["17 * * * *"]},
+ "compatibility_date":"2026-06-01",
+ "assets":{"directory":"./pages","binding":"ASSETS","run_worker_first":["/api/*","/auth/*"]},
+ "d1_databases":[{"binding":"DB","database_name":"ivachuk-comandos","database_id":"SUBSTITUA_PELO_UUID"}]
+}
