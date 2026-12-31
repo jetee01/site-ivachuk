@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta name="referrer" content="no-referrer" /><title>
+    Ivachuk • OBS
+  </title>
+  <style>
+    body {
+      margin: 0;
+      background: transparent;
+      font: 700 34px system-ui;
+      color: #fff;
+    }
+    main {
+      margin: 16px;
+      padding: 17px 27px;
+      display: inline-flex;
+      align-items: center;
+      gap: 24px;
+      background: linear-gradient(120deg, #28090fea, #0a090af7 80%);
+      border-left: 7px solid #ff1c42;
+      border-radius: 14px;
+      box-shadow: 0 6px 12px #0003;
+      animation: enter 0.35s ease-out;
+    }
+    b {
+      color: #ff435a;
+      font-size: 48px;
+    }
+    span {
+      overflow-wrap: anywhere;
+    }
+    main[hidden],
+    b:empty {
+      display: none;
+    }
+    @keyframes enter {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+    }
+  </style>
+  <main hidden><span></span><b></b></main>
+  <script>
+    const h = new URLSearchParams(location.hash.slice(1)),
+      k = h.get("key"),
+      counter = h.get("counter"),
+      box = document.querySelector("main");
+    async function poll() {
+      try {
+        const r = await fetch(
+          "/api/obs?" +
+            (counter
+              ? "counter=" + encodeURIComponent(counter)
+              : h.has("winner")
+                ? "winner"
+                : "alert"),
+          {
+            headers: { "X-Overlay": k },
+            cache: "no-store",
+            credentials: "omit",
+          },
+        );
+        if (!r.ok) throw Error();
+        const d = await r.json();
+        box.hidden = counter
+          ? !d.name
+          : !d.message || Date.now() - d.stamp > 12000;
+        box.firstElementChild.textContent = counter ? d.name : d.message || "";
+        box.lastElementChild.textContent = counter ? d.n : "";
+      } catch {
+        box.hidden = true;
+      }
+      setTimeout(poll, 3000);
+    }
+    if (k) poll();
+  </script>
+</html>
